@@ -89,3 +89,22 @@ def test_config_mistakes_are_reported_in_words(tmp_path, text, expected):
     path.write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match=expected):
         read_config(path)
+
+
+@pytest.mark.parametrize(
+    ("lecture", "num_questions", "expected"),
+    [(99, 3, "クイズを作れる回: 第1回"), (3, 10, "1〜5 の整数で指定")],
+)
+def test_make_quiz_explains_out_of_range_arguments(lecture, num_questions, expected):
+    """引数が範囲外のときは、例外ではなく直し方が分かるメッセージを返す。"""
+    from app.mcp_server import make_quiz
+
+    assert expected in make_quiz(lecture, num_questions)
+
+
+def test_make_quiz_returns_requested_number_of_questions():
+    from app.mcp_server import make_quiz
+
+    quiz = json.loads(make_quiz(3, 2))["quiz"]
+    assert len(quiz) == 2
+    assert all(q["answer"] not in q["question"] for q in quiz)
