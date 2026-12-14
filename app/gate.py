@@ -34,7 +34,12 @@ EXPERIMENT = "lec08-gate"
 
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
-CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回"}
+# 1つの出典に書かれたページの並び。例: 「第2回・PDF p.51, p.52」「第2回・PDF p.51-53」
+CITED_PAGES = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*"
+                         r"((?:p{1,2}\.?\s*\d+(?:\s*[-–〜~]\s*(?:p\.?\s*)?\d+)?(?:\s*[,，、]\s*(?=p))?)+)")
+PAGE_OR_RANGE = re.compile(r"(\d+)(?:\s*[-–〜~]\s*(?:p\.?\s*)?(\d+))?")
+CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回",
+               "cited_pages_retrieved": "出典のページ"}
 
 # 答えを決めるもの（モデル・指示・参照データ・行動・物差し）と、run に記録する項目の対応
 CATEGORIES = {
@@ -157,13 +162,27 @@ def check_answer(answer: str, called: list[str], search_errors: list[str], expec
     retrieved は、検索で取得したページの (回, ページ) の集まり。例: {(2, 51), (2, 52)}
     """
     cited = {int(n) for n in CITATION.findall(answer)}
-    # TODO(第8回 宿題・実装): 回答に書いたページが retrieved に含まれるかを確かめるルールを足そう
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
+        # 出典がない回答は「出典」のルールで落ちるので、ここでは書いたページだけを確かめる
+        "cited_pages_retrieved": cited_pages(answer) <= retrieved,
     }
+
+
+def cited_pages(answer: str) -> set[tuple[int, int]]:
+    """回答の「第N回・PDF p.N」から (回, ページ) を取り出す。範囲（p.51-53）は各ページに広げる。"""
+    pages = set()
+    for lecture, page_list in CITED_PAGES.findall(answer):
+        for start, end in PAGE_OR_RANGE.findall(page_list):
+            first, last = int(start), int(end or start)
+            if last < first or last - first > 50:  # 書き間違いの範囲は、両端のページだけを見る
+                pages |= {(int(lecture), first), (int(lecture), last)}
+            else:
+                pages |= {(int(lecture), p) for p in range(first, last + 1)}
+    return pages
 
 
 def run_case(agent, case: dict, model) -> dict:
