@@ -77,6 +77,7 @@ resource "aws_lambda_function" "chat" {
   handler     = "index.lambda_handler"
   timeout     = var.lambda_timeout_seconds
   memory_size = 128
+  publish     = true # 変更のたびに新しいバージョンを作る（Blue/Green 用）
 
   filename         = data.archive_file.chat_lambda.output_path
   source_code_hash = data.archive_file.chat_lambda.output_base64sha256
